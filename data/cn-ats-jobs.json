@@ -1,0 +1,38 @@
+{
+  "updatedAt": "2026-12-06T07:37:02.764Z",
+  "companies": {
+    "ACC-04943": {
+      "companyId": "ACC-04943",
+      "companyName": "EcoFlow (正浩)",
+      "domain": "ecoflow.com",
+      "tier": "P1_高优_已有外国分支",
+      "ats": "feishu",
+      "polledAt": "2026-12-06T07:36:59.111Z",
+      "totalScanned": 100,
+      "overseasCount": 0,
+      "jobs": []
+    },
+    "ACC-04944": {
+      "companyId": "ACC-04944",
+      "companyName": "Insta360 (影石创新)",
+      "domain": "insta360.com",
+      "tier": "P1_高优_已有外国分支",
+      "ats": "feishu",
+      "polledAt": "2026-12-06T07:37:02.575Z",
+      "totalScanned": 0,
+      "overseasCount": 0,
+      "jobs": []
+    },
+    "ACC-03445": {
+      "companyId": "ACC-03445",
+      "companyName": "Calterah Semiconductor",
+      "domain": "calterah.com",
+      "tier": "P1_高优_已有外国分支",
+      "ats": "moka",
+      "polledAt": "2026-12-06T07:37:02.675Z",
+      "totalScanned": 0,
+      "overseasCount": 0,
+      "jobs": []
+    }
+  }
+}

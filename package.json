@@ -1,0 +1,38 @@
+{
+  "name": "aws-deployed-overseas-job-scraper",
+  "version": "0.2.0",
+  "private": true,
+  "description": "海外招聘情报：LinkedIn 接口抓取 + ATS 外链发现 + 开/关岗监控",
+  "type": "module",
+  "scripts": {
+    "scrape": "node bin/scrape.mjs",
+    "boards:sync": "node bin/boards-sync.mjs",
+    "boards:add": "node bin/add-board.mjs",
+    "monitor": "node bin/monitor.mjs",
+    "auth:import": "node bin/auth.mjs import",
+    "auth:status": "node bin/auth.mjs status",
+    "auth:login": "node src/linkedin/login.mjs",
+    "test": "node --test",
+    "boards:import": "node bin/boards-import.mjs",
+    "companies:sync": "python3 scripts/sync_master.py",
+    "probe:sample": "node bin/probe-master.mjs --sample=80",
+    "linkedin:poll": "node bin/poll-linkedin.mjs",
+    "cn-ats:poll": "node bin/poll-cn-ats.mjs",
+    "indeed:poll": ".venv/bin/python scripts/poll_indeed.py",
+    "export:leads": "node bin/export-leads.mjs",
+    "pipeline:daily": "node bin/pipeline.mjs --mode=daily",
+    "pipeline:weekly": "node bin/pipeline.mjs --mode=weekly"
+  },
+  "keywords": [
+    "linkedin",
+    "jobs",
+    "ats",
+    "greenhouse",
+    "ashby"
+  ],
+  "author": "liujie",
+  "license": "ISC",
+  "dependencies": {
+    "rebrowser-playwright": "^1.64.102"
+  }
+}

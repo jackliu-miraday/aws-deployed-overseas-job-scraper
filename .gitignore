@@ -1,0 +1,27 @@
+node_modules/
+.venv/
+dist/
+build/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+coverage/
+.turbo/
+.auth/
+!.auth/.gitkeep
+
+# 运行产物与历史归档
+archive/
+__pycache__/
+*.pyc
+data/reports/
+data/snapshots/
+data/monitor/
+data/debug/
+data/imports/
+data/careers/
+data/logs/
+data/raw/*.csv
+data/raw/*.xlsx
