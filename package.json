@@ -19,9 +19,12 @@
     "linkedin:poll": "node bin/poll-linkedin.mjs",
     "cn-ats:poll": "node bin/poll-cn-ats.mjs",
     "indeed:poll": ".venv/bin/python scripts/poll_indeed.py",
+    "jobstreet:poll": "node bin/poll-jobstreet.mjs",
+    "jobstreet:probe": ".venv/bin/python scripts/jobstreet_graphql.py --self-test --country MY --text Huawei",
     "export:leads": "node bin/export-leads.mjs",
     "pipeline:daily": "node bin/pipeline.mjs --mode=daily",
-    "pipeline:weekly": "node bin/pipeline.mjs --mode=weekly"
+    "pipeline:weekly": "node bin/pipeline.mjs --mode=weekly",
+    "pipeline:full": "node bin/pipeline.mjs --mode=full"
   },
   "keywords": [
     "linkedin",

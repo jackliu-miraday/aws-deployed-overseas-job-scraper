@@ -120,7 +120,7 @@ def main():
         OUT_XLSX,
         [
             ("海外在招岗位明细", jobs_rows, {5}),
-            ("海外在招企业汇总", comp_rows, {4}),
+            ("海外在招企业汇总", comp_rows, {3}),
         ],
     )
     print(f"导出 Excel: {max(0, len(jobs_rows)-1)} 条岗位, {max(0, len(comp_rows)-1)} 家企业 -> {os.path.relpath(OUT_XLSX, ROOT)}")

@@ -12,6 +12,7 @@ import argparse
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import threading
@@ -224,6 +225,7 @@ def main():
     parser.add_argument("--concurrency", type=int, default=3)
     parser.add_argument("--flush-every", type=int, default=50)
     parser.add_argument("--force", action="store_true")
+    parser.add_argument("--no-export", action="store_true")
     args = parser.parse_args()
 
     api_key = load_api_key()
@@ -247,9 +249,9 @@ def main():
     else:
         for c in master["companies"]:
             rt = routing["companies"].get(c["id"], {})
-            if not rt.get("lastLinkedinAt"):
-                continue  # Focus on the 1,000 scanned companies
             if not args.force and rt.get("lastIndeedAt"):
+                if args.target_total > 0:
+                    continue
                 try:
                     ts = datetime.fromisoformat(rt["lastIndeedAt"].replace("Z", "+00:00")).timestamp()
                     if ts > stale_cutoff:
@@ -271,18 +273,75 @@ def main():
     done = 0
     hits_comp = 0
     hits_jobs = 0
+    dirty_routing = {}
     t_start = time.time()
 
+    def merge_routing_locked(patches):
+        if not patches:
+            return
+        lock_dir = f"{ROUTING_PATH}.lockdir"
+        deadline = time.time() + 15.0
+        acquired = False
+        while time.time() < deadline:
+            try:
+                os.mkdir(lock_dir)
+                acquired = True
+                break
+            except FileExistsError:
+                try:
+                    if time.time() - os.path.getmtime(lock_dir) > 30.0:
+                        os.rmdir(lock_dir)
+                        continue
+                except OSError:
+                    pass
+                time.sleep(0.025)
+        if not acquired:
+            raise RuntimeError(f"Timeout acquiring lock {lock_dir}")
+        try:
+            disk = {"updatedAt": None, "companies": {}}
+            if os.path.exists(ROUTING_PATH):
+                try:
+                    with open(ROUTING_PATH, encoding="utf-8") as rf:
+                        disk = json.load(rf)
+                except Exception:
+                    pass
+            comps = disk.setdefault("companies", {})
+            for cid_k, patch in patches.items():
+                merged = dict(comps.get(cid_k) or {})
+                merged.update(patch)
+                comps[cid_k] = merged
+            disk["updatedAt"] = datetime.now(timezone.utc).isoformat()
+            tmp_rt = f"{ROUTING_PATH}.tmp.{os.getpid()}"
+            with open(tmp_rt, "w", encoding="utf-8") as wf:
+                json.dump(disk, wf, ensure_ascii=False, indent=2)
+            os.replace(tmp_rt, ROUTING_PATH)
+        finally:
+            try:
+                os.rmdir(lock_dir)
+            except OSError:
+                pass
+
     def save_state(export_excel=False):
+        nonlocal dirty_routing
         now_iso = datetime.now(timezone.utc).isoformat()
-        routing["updatedAt"] = now_iso
         store["updatedAt"] = now_iso
-        with open(ROUTING_PATH, "w", encoding="utf-8") as f:
-            json.dump(routing, f, ensure_ascii=False, indent=2)
-        with open(OUT_PATH, "w", encoding="utf-8") as f:
+        if dirty_routing:
+            merge_routing_locked(dirty_routing)
+            dirty_routing = {}
+        tmp_out = f"{OUT_PATH}.tmp.{os.getpid()}"
+        with open(tmp_out, "w", encoding="utf-8") as f:
             json.dump(store, f, ensure_ascii=False, indent=2)
-        if export_excel:
+        os.replace(tmp_out, OUT_PATH)
+        if export_excel and not args.no_export:
             subprocess.run(["node", os.path.join(ROOT, "bin", "export-leads.mjs")], cwd=ROOT, check=False)
+
+    def handle_sig(signum, frame):
+        with lock:
+            save_state(export_excel=False)
+        sys.exit(130)
+
+    signal.signal(signal.SIGINT, handle_sig)
+    signal.signal(signal.SIGTERM, handle_sig)
 
     with ThreadPoolExecutor(max_workers=args.concurrency) as pool:
         futs = {pool.submit(poll_company, c, api_key): c for c in targets}
@@ -299,10 +358,16 @@ def main():
                         f"{res['companyName']} ({cid}): 全部区域请求失败，跳过记录 ({res['elapsed']:.1f}s)"
                     )
                     continue
-                rt = routing["companies"].get(cid, {"id": cid, "name": res["companyName"]})
-                rt["lastIndeedAt"] = now_iso
-                rt["lastIndeedJobsCount"] = len(res["jobs"])
+                patch = {
+                    "id": cid,
+                    "name": res["companyName"],
+                    "lastIndeedAt": now_iso,
+                    "lastIndeedJobsCount": len(res["jobs"]),
+                }
+                rt = dict(routing["companies"].get(cid) or {})
+                rt.update(patch)
                 routing["companies"][cid] = rt
+                dirty_routing[cid] = patch
                 store["companies"][cid] = {
                     "companyId": cid,
                     "companyName": res["companyName"],

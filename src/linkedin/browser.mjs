@@ -19,19 +19,38 @@ export function storagePath(root = ROOT) {
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const rand = (a, b) => a + Math.random() * (b - a);
 
+function toPlaywrightProxy(proxyUrl) {
+  if (!proxyUrl) return undefined;
+  const u = new URL(proxyUrl);
+  const proxy = { server: `${u.protocol}//${u.hostname}${u.port ? `:${u.port}` : ''}` };
+  if (u.username) proxy.username = decodeURIComponent(u.username);
+  if (u.password) proxy.password = decodeURIComponent(u.password);
+  return proxy;
+}
+
 /**
- * @param {{storageState?:string, headless?:boolean}} opts
+ * @param {{storageState?:string, headless?:boolean, proxy?:string, locale?:string, timezoneId?:string}} opts
  */
-export async function launchLinkedInContext({ storageState, headless = true } = {}) {
-  const browser = await chromium.launch({
+export async function launchLinkedInContext({
+  storageState,
+  headless = true,
+  proxy,
+  locale = 'zh-CN',
+  timezoneId = 'Asia/Shanghai',
+} = {}) {
+  const launchOpts = {
     headless,
     channel: 'chrome',
     args: ['--disable-blink-features=AutomationControlled', '--no-default-browser-check'],
-  });
+  };
+  const pwProxy = toPlaywrightProxy(proxy);
+  if (pwProxy) launchOpts.proxy = pwProxy;
+
+  const browser = await chromium.launch(launchOpts);
 
   const ctxOpts = {
-    locale: 'zh-CN',
-    timezoneId: 'Asia/Shanghai',
+    locale,
+    timezoneId,
     colorScheme: 'light',
     ignoreHTTPSErrors: true,
   };

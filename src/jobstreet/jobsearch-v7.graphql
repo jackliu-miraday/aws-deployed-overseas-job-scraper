@@ -1,0 +1,380 @@
+query JobSearchV7Shadow($params: JobSearchV7QueryInput!, $locale: Locale!, $zone: Zone!, $country: JobSearchV7Country!, $timezone: Timezone!, $visitorId: UUID!, $tagsSubType: [JobSearchV7TagsSubType!], $enableSerpBadges: Boolean!) {
+  jobSearchV7(params: $params) {
+    results {
+      jobs {
+        id
+        title
+        abstract
+        advertiser {
+          id
+          name
+          __typename
+        }
+        organisation {
+          id
+          name
+          companyProfileId
+          companyProfileUrl
+          companyProfileRelativeUrlToBeUsedWithZone
+          __typename
+        }
+        categories {
+          id
+          label(locale: $locale)
+          __typename
+        }
+        location {
+          id
+          countryCode
+          displayName {
+            text
+            __typename
+          }
+          seoHierarchy {
+            contextualName {
+              text
+              __typename
+            }
+            __typename
+          }
+          __typename
+        }
+        cjs {
+          workTypes {
+            sourceId
+            name(locale: $locale)
+            __typename
+          }
+          source {
+            isAutoIncluded
+            __typename
+          }
+          salary {
+            hideSalary
+            minimum
+            maximum
+            currency
+            period
+            displayValue
+            __typename
+          }
+          roleTitles {
+            shortId
+            isDistinct
+            __typename
+          }
+          product {
+            branding {
+              companyLogoURL
+              __typename
+            }
+            bullets
+            adType {
+              sourceId
+              __typename
+            }
+            __typename
+          }
+          externalReferences {
+            id
+            sourceSystem
+            type
+            metadata {
+              name
+              assets {
+                profilePhotoUrl
+                __typename
+              }
+              __typename
+            }
+            __typename
+          }
+          __typename
+        }
+        listedAt {
+          dateTimeUtc
+          label(context: JOB_POSTED, length: SHORT, timezone: $timezone, locale: $locale)
+          __typename
+        }
+        salary {
+          period
+          min
+          max
+          currency
+          __typename
+        }
+        sol
+        tags(subType: $tagsSubType) {
+          type
+          label(locale: $locale)
+          __typename
+        }
+        badges(locale: $locale, visitorId: $visitorId, platform: WEB) @include(if: $enableSerpBadges) {
+          badgeDetails {
+            badge
+            displayText
+            __typename
+          }
+          __typename
+        }
+        url
+        workArrangements {
+          id
+          label {
+            lang
+            text
+            __typename
+          }
+          __typename
+        }
+        activity {
+          visitedApplicationSite {
+            count
+            mostRecent {
+              dateTimeUtc
+              __typename
+            }
+            __typename
+          }
+          applicationEnds {
+            count
+            mostRecent {
+              dateTimeUtc
+              __typename
+            }
+            __typename
+          }
+          applicationStarts {
+            count
+            mostRecent {
+              dateTimeUtc
+              __typename
+            }
+            __typename
+          }
+          impressions {
+            count
+            mostRecent {
+              dateTimeUtc
+              __typename
+            }
+            __typename
+          }
+          jobDetails {
+            count
+            mostRecent {
+              dateTimeUtc
+              __typename
+            }
+            __typename
+          }
+          __typename
+        }
+        __typename
+      }
+      pagination {
+        page
+        pageSize
+        resultCount
+        __typename
+      }
+      __typename
+    }
+    enrichment {
+      facets {
+        categoryV1 {
+          id
+          label {
+            lang
+            text
+            __typename
+          }
+          count
+          __typename
+        }
+        distinctTitleV1 {
+          id
+          label
+          count
+          __typename
+        }
+        __typename
+      }
+      suggestions {
+        queryParamLabelsV1 {
+          text
+          where {
+            id
+            kind
+            label {
+              lang
+              text
+              __typename
+            }
+            contextualName {
+              lang
+              text
+              __typename
+            }
+            contextualNameLocalisations(siteKey: $country) {
+              lang
+              text
+              __typename
+            }
+            isGranular
+            defaultDistanceKms
+            __typename
+          }
+          locationsHierarchy {
+            id
+            kind
+            label {
+              lang
+              text
+              __typename
+            }
+            contextualName {
+              lang
+              text
+              __typename
+            }
+            isGranular
+            defaultDistanceKms
+            __typename
+          }
+          __typename
+        }
+        relatedSearchesV1 {
+          totalJobs
+          text
+          type
+          __typename
+        }
+        organisationV1 {
+          organisationId
+          organisationName
+          totalJobs
+          __typename
+        }
+        locationV1 {
+          local {
+            sequence
+            completions {
+              id
+              label(locale: $locale, zone: $zone, context: CONTEXTUAL_NAME, labelType: SHORT)
+              __typename
+            }
+            __typename
+          }
+          international {
+            sequence
+            completions {
+              id
+              label(locale: $locale, zone: $zone, context: CONTEXTUAL_NAME, labelType: SHORT)
+              __typename
+            }
+            __typename
+          }
+          __typename
+        }
+        sabFilterV1 {
+          showSABFilter
+          __typename
+        }
+        canonicalV1 {
+          text
+          where {
+            id
+            name
+            __typename
+          }
+          __typename
+        }
+        spellingCorrectionV1 {
+          type
+          count
+          searchToken
+          label {
+            lang
+            defaultText
+            __typename
+          }
+          intent {
+            country
+            locale
+            text
+            where
+            whereId
+            sort
+            distanceKms
+            filter {
+              advertiserId
+              categoryId
+              listedAt
+              organisationId
+              organisationName
+              salaryMin
+              salaryMax
+              tags
+              workTypeId
+              workArrangementId
+              indigenousRoleType
+              __typename
+            }
+            __typename
+          }
+          __typename
+        }
+        indigenousFilterV1 {
+          showIndigenousFilter
+          __typename
+        }
+        __typename
+      }
+      __typename
+    }
+    context {
+      searchToken
+      filterNewSince
+      representations {
+        uiV1 {
+          country
+          locale
+          text
+          where
+          whereId
+          sort
+          distanceKms
+          filter {
+            advertiserId
+            categoryId
+            categoryName
+            listedAt
+            organisationId
+            organisationName
+            salaryMin
+            salaryMax
+            tags
+            workTypeId
+            workArrangementId
+            indigenousRoleType
+            __typename
+          }
+          __typename
+        }
+        __typename
+      }
+      __typename
+    }
+    metadata {
+      flight
+      request {
+        correlationId
+        __typename
+      }
+      sol
+      __typename
+    }
+    __typename
+  }
+}

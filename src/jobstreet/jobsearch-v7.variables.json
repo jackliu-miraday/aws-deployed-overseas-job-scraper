@@ -1,0 +1,68 @@
+{
+  "params": {
+    "searchIntent": {
+      "country": "MY",
+      "locale": "en-MY",
+      "text": "",
+      "where": null,
+      "whereId": null,
+      "distanceKms": null,
+      "filter": {
+        "advertiserId": null,
+        "categoryId": null,
+        "categoryName": null,
+        "listedAt": null,
+        "newSince": 1796644594,
+        "organisationId": null,
+        "organisationName": null,
+        "role": null,
+        "salaryMin": null,
+        "salaryMax": null,
+        "tags": null,
+        "workTypeId": null,
+        "workArrangementId": null,
+        "indigenousRoleType": null
+      },
+      "sort": null
+    },
+    "searchContext": {
+      "brand": "jobstreet",
+      "channel": "web",
+      "solVisitorId": "00000000-0000-4000-8000-000000000000",
+      "intent": "SEARCH",
+      "source": "FE_SERP"
+    },
+    "responseConfig": {
+      "results": [
+        "jobs"
+      ],
+      "representations": [
+        "uiV1"
+      ],
+      "page": 1,
+      "pageSize": 30,
+      "enrichment": {
+        "facets": null,
+        "suggestions": [
+          "locationV1",
+          "queryParamLabelsV1",
+          "sabFilterV1",
+          "indigenousFilterV1",
+          "organisationV1",
+          "relatedSearchesV1"
+        ],
+        "relatedSearchesCount": 12
+      }
+    },
+    "sessionId": "00000000-0000-4000-8000-000000000000"
+  },
+  "locale": "en-MY",
+  "zone": "asia-5",
+  "timezone": "Asia/Kuala_Lumpur",
+  "country": "MY",
+  "visitorId": "00000000-0000-4000-8000-000000000000",
+  "enableSerpBadges": true,
+  "tagsSubType": [
+    "VSAB"
+  ]
+}

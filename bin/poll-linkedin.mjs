@@ -28,6 +28,7 @@ import { classifyJobLocation } from '../src/geo/classify-location.mjs';
 import { parseBoard } from '../src/ats/classify.mjs';
 import { syncBoardsFromJobs } from '../src/ats/boards.mjs';
 import { parseArgs, num } from '../src/args.mjs';
+import { mergeRoutingPatchesSync, writeJsonAtomicSync } from '../src/routing-lock.mjs';
 import { exportLeads } from './export-leads.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -59,6 +60,7 @@ const flushEvery = Math.max(1, num(flags['flush-every'], 50));
 const concurrency = Math.max(1, Math.min(8, num(flags.concurrency, 1)));
 const fTpr = flags.tpr ? String(flags.tpr) : '';
 const force = Boolean(flags.force);
+const noExport = Boolean(flags['no-export']);
 const headless = !(flags.headless === '0' || process.env.HEADLESS === '0');
 
 const proxyUrl = loadProxyUrl(root);
@@ -94,7 +96,10 @@ if (flags.ids) {
     if (force) return true;
     const rt = routing.companies[c.id];
     if (rt?.strategy === 'ATS_DIRECT') return false;
-    if (rt?.lastLinkedinAt && Date.parse(rt.lastLinkedinAt) > staleCutoff) return false;
+    if (rt?.lastLinkedinAt) {
+      if (targetTotal > 0) return false;
+      if (Date.parse(rt.lastLinkedinAt) > staleCutoff) return false;
+    }
     return true;
   });
   targets = targets.slice(0, limitCompanies);
@@ -143,15 +148,18 @@ let companiesWithOverseas = 0;
 let skippedErrors = 0;
 let newBoardsCreated = [];
 let fatalStop = false;
+let dirtyRouting = {};
 const batchStartedAt = Date.now();
 
 function flushState(forceExport = false) {
   const nowIso = new Date().toISOString();
-  routing.updatedAt = nowIso;
-  fs.writeFileSync(ROUTING_PATH, JSON.stringify(routing, null, 2));
+  if (Object.keys(dirtyRouting).length > 0) {
+    mergeRoutingPatchesSync(ROUTING_PATH, dirtyRouting);
+    dirtyRouting = {};
+  }
   existingStore.updatedAt = nowIso;
-  fs.writeFileSync(JOBS_OUT_PATH, JSON.stringify(existingStore, null, 2));
-  if (forceExport) {
+  writeJsonAtomicSync(JOBS_OUT_PATH, existingStore);
+  if (forceExport && !noExport) {
     const exp = exportLeads(root, { quiet: true });
     console.log(
       `  [Checkpoint @ 累计 ${alreadyPolledCount + completed}/${goalTotal}] 已增量写入 Excel/CSV -> ${exp.companiesCount} 家在招企业, ${exp.jobsCount} 条海外岗`,
@@ -180,9 +188,16 @@ async function processCompany(c, page) {
   }
 
   if (!companyId) {
-    rt.lastLinkedinAt = new Date().toISOString();
-    rt.lastLinkedinStatus = 'NO_COMPANY_ID';
-    routing.companies[c.id] = rt;
+    const patch = {
+      id: c.id,
+      name: c.name,
+      domain: c.domain,
+      linkedinSlug: c.linkedinSlug,
+      lastLinkedinAt: new Date().toISOString(),
+      lastLinkedinStatus: 'NO_COMPANY_ID',
+    };
+    routing.companies[c.id] = { ...rt, ...patch };
+    dirtyRouting[c.id] = patch;
     skippedErrors++;
     return { status: 'SKIP_NO_ID', cards: 0, overseas: 0, elapsed: Date.now() - t0 };
   }
@@ -296,11 +311,27 @@ async function processCompany(c, page) {
   }
 
   const nowIso = new Date().toISOString();
-  rt.lastLinkedinAt = nowIso;
-  rt.lastLinkedinStatus = 'OK';
-  rt.lastError = null;
-  rt.lastOverseasJobsCount = overseasJobs.length;
-  routing.companies[c.id] = rt;
+  const patch = {
+    id: c.id,
+    name: c.name,
+    domain: c.domain,
+    linkedinSlug: c.linkedinSlug,
+    ...(rt.linkedinMemberId ? { linkedinMemberId: rt.linkedinMemberId } : {}),
+    ...(atsJob
+      ? {
+          strategy: 'ATS_DIRECT',
+          ats: atsJob.ats,
+          boardKey: atsJob.boardKey,
+          boardUrl: atsJob.boardUrl,
+        }
+      : {}),
+    lastLinkedinAt: nowIso,
+    lastLinkedinStatus: 'OK',
+    lastError: null,
+    lastOverseasJobsCount: overseasJobs.length,
+  };
+  routing.companies[c.id] = { ...rt, ...patch };
+  dirtyRouting[c.id] = patch;
 
   existingStore.companies[c.id] = {
     companyId: c.id,
@@ -349,13 +380,19 @@ async function worker(workerId) {
           break;
         }
         // 单家失败记录原因并跳过，继续下一家
-        const rt = routing.companies[c.id] || { id: c.id, name: c.name, domain: c.domain };
-        rt.lastLinkedinAt = new Date().toISOString();
-        rt.lastLinkedinStatus = 'ERROR';
-        rt.lastError = String(e.message || e).slice(0, 200);
-        routing.companies[c.id] = rt;
+        const errText = String(e.message || e).slice(0, 200);
+        const patch = {
+          id: c.id,
+          name: c.name,
+          domain: c.domain,
+          lastLinkedinAt: new Date().toISOString(),
+          lastLinkedinStatus: 'ERROR',
+          lastError: errText,
+        };
+        routing.companies[c.id] = { ...(routing.companies[c.id] || {}), ...patch };
+        dirtyRouting[c.id] = patch;
         skippedErrors++;
-        outcome = { status: 'ERROR', error: rt.lastError, elapsed: 0 };
+        outcome = { status: 'ERROR', error: errText, elapsed: 0 };
       }
 
       completed++;
@@ -388,6 +425,13 @@ async function worker(workerId) {
     if (page) await page.close().catch(() => {});
   }
 }
+
+const onSig = () => {
+  flushState(false);
+  process.exit(130);
+};
+process.once('SIGINT', onSig);
+process.once('SIGTERM', onSig);
 
 try {
   await Promise.all(

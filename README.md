@@ -11,6 +11,8 @@ bin/                 命令行入口（scrape / monitor / boards / auth）
 src/                 抓取与监控逻辑
   ats/               ATS 识别、各厂商适配、开/关岗 diff
   linkedin/          会话、浏览器、LinkedIn 接口
+  jobstreet/         JobStreet GraphQL 客户端 + 查询
+docs/                JobStreet 交接（GraphQL 方案 / 踩坑记录）
 data/raw/            原始数据（Apollo / ContactOut / 种子 / 销售大表）
 test/                单元测试（node --test）
 archive/             历史资料
@@ -107,13 +109,28 @@ npm run monitor -- --all             # 连 paused 一起跑
 npm test
 ```
 
+### JobStreet：GraphQL 纯 API（默认，不需要浏览器/登录）
+
+- **不要用 Playwright/SSR 解 JobStreet**：Turnstile 会卡死；REST `/api/jobsearch` 是硬 403，也不要再用。
+- 默认用 `curl_cffi`（Chrome TLS）+ GraphQL `JobSearchV7Shadow`，30 条/页，无浏览器/登录/Cookie。
+- 自动探测系统代理（Clash/Surge）；kdlfps 住宅链用 `JOBSTREET_PROXY_URL=<kdlfps>` + `JOBSTREET_PROXY_CHAIN=system`。
+- 浏览器/SSR/CDP 兜底已删除，只保留 GraphQL；查询改版时重新抓 `JobSearchV7Shadow`。
+
+```bash
+pnpm run jobstreet:probe                                           # 纯 API 自检
+pnpm run jobstreet:poll -- --sites=MY,SG --sample=5 --dry-run      # 先验证一家
+pnpm run jobstreet:poll -- --sites=MY,SG --sample=10 --pages=2
+```
+
+完整交接（现状、踩坑记录、后续推进）见 [`docs/jobstreet.md`](docs/jobstreet.md)。
+
 ## 限制
 
 - 接口未公开，字段可能变；频率保持低（默认并发 4、请求间有停顿）。**不要频繁跑**，避免账号被风控。
 - 被 429 限流的 board 会记 `nextRetryAt` 冷却 6 小时，`monitor` 自动跳过（`--force` 强制重试）。
 - `html` 启发式只对结构简单的看板有效，所以默认不自动登记。
 - Workday 只翻到 400 条、SmartRecruiters 500 条，超出请按公司单独跑。
-- 部分 Workday 站点挂在 Cloudflare 后面，Node/headless 请求会 429（浏览器指纹校验），这类 board 会进冷却，暂时只能人工看。
+- 部分 Workday 站点挂在 Cloudflare 后面，Node/headless 请求会 429（浏览器指纹校验），这类 board 会进冷却，暂时只能人工看；Cloudflare 站点的处理思路见 [`docs/jobstreet.md`](docs/jobstreet.md)。
 - 当前导入 500 个种子（100 active / 400 paused）；失效或响应过大的 board 会自动转 paused。
 - 仅用于个人求职情报，遵守 LinkedIn 及各 ATS 的使用条款。
 

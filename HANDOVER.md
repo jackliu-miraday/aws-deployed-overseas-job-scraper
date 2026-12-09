@@ -8,7 +8,7 @@
 ## 一、快速恢复指南（新电脑首轮对话可直接复制下方提示词）
 
 在新电脑打开本项目后，直接向 AI 发送：
-> “请先完整阅读项目根目录下的 `HANDOVER.md`，对齐已冻结的业务口径（Q1~Q8）、原始数据底数与 `data/clean/中国出海企业启发式名单_合并清洗版.xlsx` 的合并对账结构。严禁读取 `archive/` 目录，也不要全表扫描 `data/raw/` 下 250MB 的销售职位关联公司详情 CSV。阅读完毕后告诉我当前进度与下一步可执行的动作。”
+> “请先完整阅读项目根目录下的 `HANDOVER.md`，对齐已冻结的业务口径（Q1~Q8）、原始数据底数与 `data/clean/中国出海企业启发式名单_合并清洗版.xlsx` 的合并对账结构。如继续 JobStreet 采集，先读 `docs/jobstreet.md` 和本文第七节。严禁读取 `archive/` 目录，也不要全表扫描 `data/raw/` 下 250MB 的销售职位关联公司详情 CSV。阅读完毕后告诉我当前进度与下一步可执行的动作。”
 
 ### 换机同步注意事项
 1. **核心数据产物已在仓库目录内**：`data/clean/中国出海企业启发式名单_合并清洗版.xlsx`（约 891 KB）未被 `.gitignore` 忽略，随目录同步即可带走。
@@ -137,8 +137,93 @@ $$\text{Apollo}(3,683) + \text{ContactOut窄口径}(1,924) = 5,607 = \underbrace
 
 2. **Step 2：明确采集渠道与探针策略（对应脑图「爬取渠道 & 爬取方式」）**
    - 对齐四大目标渠道分工：**LinkedIn**、**Indeed**、**JobStreet**（重点覆盖新马/东南亚）、**ATS（Greenhouse、Ashby、Lever、Workday 等）**。
+   - **JobStreet 采集技术（2026-12 实测）**：
+     - 默认纯 GraphQL API：`/graphql` 的 `JobSearchV7Shadow` + `curl_cffi`（`impersonate="chrome"`）→ 200，**不需要浏览器/登录**；会自动探测系统代理（Clash/Surge）；需要 kdlfps 住宅时用 `JOBSTREET_PROXY_CHAIN=system` 先经 Clash SG 再连 kdlfps（桥内 relay）。实现见 `scripts/jobstreet_graphql.py` + `src/jobstreet/graphql-client.mjs`。
+     - REST `/api/jobsearch/v5/search` 在当前 IP 是 Cloudflare 硬 403（登录/clearance 均无效），不要再用。
+     - Playwright / SSR / CDP 兜底已删除，只保留 GraphQL；查询改版时重新抓 `JobSearchV7Shadow`。
+     - 详见 `docs/jobstreet.md` 与本文第七节。
    - 利用主表已有的 **`4,421` 个企业根域名** + **`4,931` 个 LinkedIn 公司主页标识**，先抽样 **50~100 家**（覆盖 P1 北美/欧洲/新马 + P3 头部大厂）做小样本通道命中率测试。
 
 3. **Step 3：固化海外岗位地域解析器（港澳台算海外 + A/B 级打标）**
    - **解析优先级防坑铁律**：匹配地点字符串时，**必须先匹配 `Hong Kong / 香港`、`Macau / Macao / 澳门`、`Taiwan / Taipei / Hsinchu / 台湾 / 台北`（归为海外 `OVERSEAS_HMT`），再匹配 `China`（归为境内 `DOMESTIC_CN`）**，严防 `"Hong Kong, China"` 被误杀为大陆境内岗；注意 `CA`（加州 vs 加拿大）、`IN`（印第安纳 vs 印度）缩写消歧。
    - 按 **Q3 B 方案** 将结果输出为：`A级_明确海外办公或海外限定Remote`、`B级_Global_Remote或国内Base常驻外派`、`剔除_大陆境内岗`。
+
+---
+
+## 七、JobStreet 采集技术交接（2026-12，给下一个 AI）
+
+### 7.1 一句话结论
+
+**不要再用 Playwright / patchright / SSR 去解 JobStreet 的 Cloudflare；不要再打 REST `/api/jobsearch/v5/search`。**
+当前默认是 **GraphQL `JobSearchV7Shadow` + `curl_cffi(impersonate="chrome")`**，不需要浏览器、登录、Cookie。
+
+### 7.2 现状
+
+| 项目 | 状态 |
+|---|---|
+| 默认模式 | GraphQL 纯 API（`bin/poll-jobstreet.mjs`） |
+| 浏览器 | 无（纯 GraphQL；Playwright/SSR/Chrome 代码已删除） |
+| 登录 | 不需要 |
+| 出口 | 自动探测系统代理（Clash/Nexitally，`127.0.0.1:7897`） |
+| 住宅链 | `JOBSTREET_PROXY_URL=<kdlfps>` + `JOBSTREET_PROXY_CHAIN=system`（先经 Clash SG-01，再连 kdlfps） |
+| 速度 | 系统代理约 2s/家；kdlfps 链约 6–30s/家（住宅池轮换，偶发超时重试；嫌慢可去掉 chain） |
+| 站点 | MY / SG / ID / PH / TH / HK |
+| 当前样例 | 5 家（Lenovo 10、TikTok 19，其余 0）→ 29 岗 |
+| Excel | 已导出 5142 岗 / 289 家（含 LinkedIn/Indeed/ATS） |
+| 测试 | `npm test` 52 项全过 |
+
+核心文件：
+
+- `bin/poll-jobstreet.mjs`：编排、匹配、落盘、导出
+- `src/jobstreet/graphql-client.mjs`：GraphQL 客户端 + 字段映射
+- `src/jobstreet/jobsearch-v7.graphql` / `.variables.json`：抓下来的查询与变量模板
+- `scripts/jobstreet_graphql.py`：`curl_cffi` 桥 + kdlfps 链式 relay
+- `docs/jobstreet.md`：完整交接（含踩坑记录、下一步）
+
+### 7.3 怎么用
+
+```bash
+pnpm run jobstreet:probe                                        # 先自检
+pnpm run jobstreet:poll -- --sites=MY,SG --sample=5 --dry-run   # 不写文件
+pnpm run jobstreet:poll -- --sites=MY,SG --sample=5 --force     # 正式跑
+pnpm run jobstreet:poll -- --sites=MY,SG --pages=2 --page-size=100
+```
+
+参数只保留：`--sites`、`--ids`、`--sample`、`--target-total`、`--pages`、`--page-size`、`--dry-run`、`--force`。旧的 `--mode=...`、`--browser` 已删除，不要再传。
+
+### 7.4 配置
+
+`.env`（不提交）：
+
+```bash
+JOBSTREET_PROXY_URL=http://<账号>:<密码>@f221.kdlfps.com:18866
+JOBSTREET_PROXY_CHAIN=system
+```
+
+Nexitally 必须保留：
+
+```js
+config.rules.unshift("DOMAIN-SUFFIX,kdlfps.com,🇸🇬 Singapore 01 [DIP Singapore]");
+```
+
+kdlfps 对 CN 直连返回 `456 CN Client Forbidden`；这条规则让「连 kdlfps」这一段从 SG-01 出去，白名单才认。桥内 relay 只监听 `127.0.0.1`，不是常驻服务。
+
+### 7.5 不要重复的弯路
+
+- Playwright / patchright / persistent / headed：会被 Turnstile 卡死；普通 Chrome 能过，说明是「启动即接管 CDP」的问题，不是 IP。
+- REST `/api/jobsearch`：即使浏览器已登录、已过验证、同源 fetch 也 403；这是 WAF，不是登录问题。
+- plain `curl` 打 `/graphql`：会收到 `Just a moment...`（managed challenge）；`curl_cffi` 的 Chrome TLS 指纹才能 200。
+- kdlfps 直连：`456 CN Client Forbidden`；不是代理过期，是策略拒绝 CN 客户端。
+- 浏览器 SSR：能出数据但慢、依赖 GUI；已删除，不要重新引入。
+
+### 7.6 下一步
+
+1. `probe` 通过后，用 `--sample=50` / `--target-total=100` 扩大样本，先 `--dry-run` 看命中率与误匹配。
+2. 目标企业岗位多时用 `--pages=2/3`；`page-size` 最大 100。
+3. 检查 `data/jobstreet-jobs.json` 的 employer/location 匹配；必要时改 `employerMatches` / `cleanSearchTerm`。
+4. 如果 kdlfps 出口不够稳，向供应商要 MY/SG 区域/粘性会话参数。
+5. 接进 `bin/pipeline.mjs` 每日步骤；注意 7 天冷却与 `--force`。
+6. 监控 GraphQL 查询失效；`JobSearchV7Shadow` 改版时重新抓查询，不要退回 Playwright/SSR。
+7. 查询稳定后，把 `jobstreet:probe` 作为每日健康检查；失败告警。
+
+**先读 `docs/jobstreet.md`，再动手。**
